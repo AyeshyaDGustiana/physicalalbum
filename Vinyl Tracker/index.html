@@ -1,0 +1,620 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Physical Album Collection</title>
+    <style>
+        :root {
+            --bg-color: #0f172a;
+            --surface-color: #1e293b;
+            --accent-color: #6366f1;
+            --text-color: #f8fafc;
+            --muted-text: #94a3b8;
+        }
+
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+        body { background-color: var(--bg-color); color: var(--text-color); padding: 30px; display: flex; flex-direction: column; gap: 20px; min-height: 100vh; }
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 15px; }
+        h1 { font-size: 24px; font-weight: 600; color: var(--text-color); }
+        
+        .main-container { display: grid; grid-template-columns: 1fr 320px; gap: 25px; flex-grow: 1; }
+        .table-section { background: var(--surface-color); border-radius: 12px; overflow: hidden; border: 1px solid #334155; }
+        
+        table { width: 100%; border-collapse: collapse; text-align: left; }
+        th, td { padding: 14px 20px; border-bottom: 1px solid #334155; }
+        th { background-color: #111827; font-weight: 600; font-size: 13px; text-transform: uppercase; color: var(--muted-text); }
+        tr:hover { background-color: #273549; cursor: pointer; }
+        tr.selected { background-color: var(--accent-color) !important; }
+
+        .preview-sidebar { background: var(--surface-color); border-radius: 12px; border: 1px solid #334155; padding: 20px; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; gap: 15px; }
+        .art-frame { width: 100%; aspect-ratio: 1; border-radius: 8px; background: #0f172a; border: 1px solid #475569; display: flex; align-items: center; justify-content: center; overflow: hidden; position: relative; }
+        .art-frame img { width: 100%; height: 100%; object-fit: cover; }
+
+        /* ==========================================================================
+           CSS KUSTOM UNTUK ANIMASI DAN MEDIA PLAYER (VINYL, CD, CASSETTE)
+           ========================================================================== */
+        @keyframes spin {
+            from { transform: rotate(0deg); }
+            to { transform: rotate(360deg); }
+        }
+
+        /* Container Pembungkus Player */
+        .player-wrapper { width: 100%; height: 100%; display: none; align-items: center; justify-content: center; position: relative; }
+
+        /* UI VINYL PLAYER */
+        .vinyl-record { width: 90%; height: 90%; background: radial-gradient(circle, #0d0d0d 30%, #1a1a1a 31%, #111 40%, #222 41%, #0d0d0d 55%, #1a1a1a 56%, #000 70%); border-radius: 50%; position: relative; box-shadow: 0 8px 20px rgba(0,0,0,0.6); animation: spin 3.5s linear infinite; }
+        .vinyl-record::after { content: ''; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 8px; height: 8px; background: var(--surface-color); border-radius: 50%; z-index: 10; }
+        .vinyl-center-art { width: 35%; height: 35%; border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); overflow: hidden; border: 2px solid #000; }
+
+        /* UI CD PLAYER */
+        .cd-disc { width: 85%; height: 85%; background: linear-gradient(135deg, #7c8ba1 0%, #3a4454 25%, #e2e8f0 50%, #3a4454 75%, #7c8ba1 100%); border-radius: 50%; position: relative; box-shadow: inset 0 0 15px rgba(255,255,255,0.2), 0 6px 15px rgba(0,0,0,0.5); animation: spin 2s linear infinite; border: 1px solid #475569; }
+        .cd-inner-ring { width: 30%; height: 30%; background: rgba(15, 23, 42, 0.85); border-radius: 50%; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); border: 3px solid #64748b; display: flex; align-items: center; justify-content: center; }
+        .cd-center-art { width: 65%; height: 65%; border-radius: 50%; overflow: hidden; }
+
+        /* UI CASSETTE PLAYER */
+        .cassette-deck { width: 90%; height: 60%; background: #0f172a; border: 3px solid #475569; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; justify-content: space-between; box-shadow: inset 0 0 10px rgba(0,0,0,0.8); }
+        .cassette-label { background: var(--accent-color); height: 50%; border-radius: 4px; padding: 6px; display: flex; flex-direction: column; justify-content: space-between; position: relative; border: 1px solid #334155; }
+        .cassette-window { width: 55%; height: 60%; background: rgba(0,0,0,0.5); border-radius: 4px; position: absolute; bottom: 5px; left: 50%; transform: translateX(-50%); display: flex; justify-content: space-around; align-items: center; border: 1px solid #475569; }
+        .cassette-reel { width: 18px; height: 18px; border: 2px dashed #f8fafc; border-radius: 50%; animation: spin 5s linear infinite; }
+        /* ========================================================================== */
+
+        .controls-panel { background: var(--surface-color); border-radius: 12px; border: 1px solid #334155; padding: 20px; display: flex; flex-direction: column; gap: 15px; }
+        .form-row { display: flex; flex-wrap: wrap; gap: 15px; align-items: center; }
+        input, select, textarea { background: #0f172a; border: 1px solid #475569; padding: 10px 14px; border-radius: 6px; color: white; font-size: 14px; outline: none; }
+        input:focus, select:focus, textarea:focus { border-color: var(--accent-color); }
+        textarea { resize: vertical; min-height: 40px; flex-grow: 1; }
+        
+        button { background: #334155; color: white; border: none; padding: 10px 18px; border-radius: 6px; font-weight: 600; cursor: pointer; transition: background 0.2s; font-size: 14px; }
+        button:hover { background: #475569; }
+        button.primary { background: var(--accent-color); }
+        button.primary:hover { background: #4f46e5; }
+        
+        .status-badge { padding: 4px 10px; border-radius: 20px; font-size: 12px; font-weight: 600; }
+        .status-available { background: #065f46; color: #34d399; }
+        .status-lent { background: #991b1b; color: #fca5a5; }
+        
+        .format-badge { padding: 3px 8px; border-radius: 4px; font-size: 11px; font-weight: bold; text-transform: uppercase; background: #475569; color: #e2e8f0; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Your Collection</h1>
+        <div class="search-box">
+            <input type="text" id="searchInput" placeholder="Search collection..." oninput="searchAlbums()">
+        </div>
+    </header>
+
+    <div class="main-container">
+        <div class="table-section">
+            <table>
+                <thead>
+                    <tr>
+                        <th>No</th>
+                        <th>Album Title</th>
+                        <th>Artist</th>
+                        <th>Status</th>
+                    </tr>
+                </thead>
+                <tbody id="albumTableBody">
+                </tbody>
+            </table>
+        </div>
+
+        <div class="preview-sidebar">
+            <div class="art-frame" id="artFrame">
+                <div id="defaultArtText" style="display: block;">
+                    <span style="color: var(--muted-text); font-style: italic;">Select an item to view art</span>
+                </div>
+
+                <div class="player-wrapper" id="vinylWrapper">
+                    <div class="vinyl-record">
+                        <div class="vinyl-center-art" id="vinylArt"></div>
+                    </div>
+                </div>
+
+                <div class="player-wrapper" id="cdWrapper">
+                    <div class="cd-disc">
+                        <div class="cd-inner-ring">
+                            <div class="cd-center-art" id="cdArt"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="player-wrapper" id="cassetteWrapper">
+                    <div class="cassette-deck">
+                        <div class="cassette-label">
+                            <span id="cassetteTitle" style="font-size: 11px; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 130px; text-align: left;"></span>
+                            <span id="cassetteArtist" style="font-size: 9px; color: #cbd5e1; text-align: left; margin-top: -12px;"></span>
+                            <div class="cassette-window">
+                                <div class="cassette-reel"></div>
+                                <div class="cassette-reel"></div>
+                            </div>
+                        </div>
+                        <div style="height: 35%; display: flex; align-items: flex-end; justify-content: center; gap: 8px; font-size: 8px; color: #64748b;">
+                            <span>● A SIDE</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <h3 id="previewTitle" style="font-size: 20px; text-transform: uppercase; letter-spacing: 0.5px;">-</h3>
+            <p id="previewArtist" style="color: var(--muted-text); font-size: 16px; margin-top: -5px;"></p>
+            
+            <p id="previewMeta" style="color: var(--muted-text); font-size: 13px; font-weight: 500;"></p>
+            
+            <div id="previewStatusContainer" style="margin-top: 5px;"></div>
+
+            <div id="previewDescriptionContainer" style="margin-top: 10px; border-top: 1px dashed #334155; padding-top: 10px; width: 100%; display: none;">
+                <span style="color: #64748b; font-size: 11px; text-transform: uppercase; font-weight: bold; display: block; margin-bottom: 4px;">Description:</span>
+                <p id="previewDescription" style="color: #e2e8f0; font-size: 13px; font-style: italic; line-height: 1.4; text-align: center; word-break: break-word;"></p>
+            </div>
+            
+            <button type="button" id="clearSelectionBtn" onclick="resetToAddMode()" style="background: transparent; border: 1px dashed var(--muted-text); color: var(--muted-text); font-size: 12px; padding: 4px 10px; display: none; margin-top: 10px;">Clear Selection ✕</button>
+        </div>
+    </div>
+
+    <div class="controls-panel">
+        <form id="albumForm" class="form-row" onsubmit="addAlbum(event)">
+            <input type="text" id="title" placeholder="Title" required>
+            <input type="text" id="artist" placeholder="Artist" required>
+            
+            <select id="mainGenre" onchange="updateSubGenres()" required>
+                <option value="">-- Select Genre --</option>
+                <option value="R&B / Soul">R&B / Soul</option>
+                <option value="Jazz">Jazz</option>
+                <option value="Blues">Blues</option>
+                <option value="Children's">Children's</option>
+                <option value="Classical">Classical</option>
+                <option value="Country">Country</option>
+                <option value="Easy Listening">Easy Listening</option>
+                <option value="Electronic">Electronic</option>
+                <option value="Folk / World">Folk / World</option>
+                <option value="Hip Hop / Rap">Hip Hop / Rap</option>
+                <option value="Holiday">Holiday</option>
+                <option value="Latin">Latin</option>
+                <option value="Pop">Pop</option>
+                <option value="Reggae">Reggae</option>
+                <option value="Rock">Rock</option>
+                <option value="Soundtrack / Library">Soundtrack / Library</option>
+            </select>
+
+            <div id="subGenreContainer" style="background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding: 10px; max-height: 150px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; width: 250px;">
+                <span style="color: #64748b; font-style: italic; font-size: 13px;">Select main genre first...</span>
+            </div>
+
+            <select id="format" required>
+                <option value="Vinyl">Vinyl</option>
+                <option value="Cassette">Cassette</option>
+                <option value="CD">CD</option>
+            </select>
+            
+            <input type="number" id="year" placeholder="Year" required style="width: 100px;">
+            
+            <div style="display: inline-flex; align-items: center; gap: 4px;">
+                <select id="currencySelect" style="padding: 10px; border-radius: 6px; background: #0f172a; color: white; border: 1px solid #475569;">
+                    <option value="USD">USD ($)</option>
+                    <option value="IDR">IDR (Rp)</option>
+                </select>
+                <input type="number" step="0.01" id="price" placeholder="Price" required style="width: 110px;">
+            </div>
+
+            <div id="dropZone" style="display: inline-flex; align-items: center; background: #0f172a; border: 1px solid #475569; border-radius: 6px; padding-right: 10px; transition: border-color 0.2s;">
+                <input type="text" id="coverPath" placeholder="Drag image here / Enter URL" style="border: none; background: transparent; margin: 0; outline: none;">
+                <span onclick="triggerFileBrowser()" style="cursor: pointer; font-size: 16px; user-select: none;" title="Browse local computer files...">📁</span>
+                <input type="file" id="hiddenFileBrowser" accept="image/*" onchange="handleFileSelect(event)" style="display: none;">
+            </div>
+
+            <textarea id="description" placeholder="Custom Notes / Album Description (Optional)"></textarea>
+            
+            <button type="submit" id="addBtn" class="primary">Add Item</button>
+            <button type="button" id="editBtn" onclick="editAlbum()" style="background: #eab308; color: #0f172a;">Edit Item</button>
+            <button type="button" id="deleteBtn" onclick="deleteAlbum()" style="background: #ef4444; color: white;">Delete Item</button>
+        </form>
+        <div class="form-row" style="border-top: 1px solid #334155; padding-top: 15px;">
+            <button onclick="lendAlbum()">Lend Item</button>
+            <button onclick="returnAlbum()">Return Item</button>
+        </div>
+    </div>
+
+    <script>
+        const genreData = {
+            "R&B / Soul": ["Boogie", "Disco", "Doo Wop", "Funk", "Gospel", "Indie Soul", "Neo-Soul", "Psychedelic Funk", "Psychedelic Soul", "R&B (Contemporary)", "Rhythm & Blues", "Soul", "Synth Funk"],
+            "Jazz": ["Afro Cuban", "Avant-Garde / Free Jazz", "Bebop", "Big Band", "Contemporary", "Jazz", "Dixieland", "Jazz-Funk", "Jazz Fusion", "Jazz Manouche", "Latin Jazz", "Modal Jazz", "Nu Jazz / Acid Jazz", "Post Bop", "Ragtime", "Senegalese Jazz", "Smooth Jazz", "Soul Jazz", "Swing"],
+            "Blues": ["Boogie-Woogie", "Chicago Blues", "Country Blues", "Delta Blues", "Electric Blues"],
+            "Children's": ["General Children's"],
+            "Classical": ["March", "Modern Classical", "Opera", "Waltz"],
+            "Country": ["Americana", "Bluegrass", "Country Gospel", "Honky Tonk", "Western"],
+            "Easy Listening": ["Exotica", "Lounge", "New Age"],
+            "Electronic": ["Afrobeats", "Amapiano", "Ambient", "Balearic", "Breakbeat", "Dance", "Downtempo / Electronica", "Drone", "Drum'n'Bass / Jungle", "Dubstep", "Electro", "Euro Dance", "Experimental", "Freestyle", "House", "Indie Dance / Nu Disco", "Kuduro", "Kwaito", "Lo-Fi Beats", "Miami Bass", "Moombahton", "Noise / Industrial", "Reggaeton", "Synth Pop", "Synthwave", "Tech House", "Techno", "Trance", "Trip Hop", "UK Garage / 2-step"],
+            "Folk / World": ["African", "Afrobeat", "Afro Manding", "Afro Pop", "Algerian", "Arabic", "Arabic Folk", "Asian", "Balinese", "Bambara", "Bhajan", "Bolivian", "Bulgarian", "Cajun / Zydeco", "Cameroon", "Caribbean", "Carnatic", "Chinese", "Chinese Folk", "English Folk", "Ethiopian", "Flamenco", "Folk", "Franco-Arabic", "Funaná", "Global Grooves", "Guinea", "Hawaiian", "Highlife", "Hindustani", "Hungarian", "Indian", "Indian Classical", "Indian Spiritual / Devotional", "Indie Folk", "Indonesian", "Inuit", "Iranian", "Iraqi", "Italian", "Japanese", "Javanese", "Jùjú", "Korean", "Lao", "Madagascar", "Malagasy", "Mali", "Mazurka", "Mbalax", "Mediterranean", "Middle Eastern", "Mongolian", "Moroccan", "Mozambican", "Nigerian", "Palestinian", "Persian", "Polka", "Scottish", "Senegalese", "Serbian", "Singer-Songwriter", "Spanish", "Swedish", "Taiwanese", "Tanzanian", "Thai", "Tibetan", "Traditional Folk", "Turkish", "Vietnamese", "West African"],
+            "Hip Hop / Rap": ["Alternative Rap", "Beats", "Gangsta Rap", "Hip Hop", "Rap", "Trap"],
+            "Holiday": ["General Holiday"],
+            "Latin": ["Afro Latin", "Bachata", "Baião", "Bolero", "Boogaloo", "Bossa Nova", "Brazilian", "Charanga", "Choro", "Coco", "Colombian", "Cuban", "Cumbia", "Forró", "Frevo", "Funk Carioca / Baile Funk", "Guaracha", "Guarani", "Mambo", "Mangue Beat", "Maracatu", "Merengue", "Mexican", "MPB", "Pagode", "Ranchera", "Rumba", "Salsa y Tropical", "Samba", "Tango", "Urban Latino"],
+            "Pop": ["Adult Contemporary", "Alternative / Indie Pop", "Ballad", "Indian Pop", "Psychedelic Pop", "Sunshine Pop"],
+            "Reggae": ["Dancehall", "Dub", "Ska / Rocksteady"],
+            "Rock": ["Alternative / Indie Rock", "Blues Rock", "Folk Rock", "Garage Rock", "Hard Rock / Heavy Metal", "Kraut Rock / Kosmische", "Metal", "New Wave / Post Punk", "Post-Rock", "Prog Rock", "Psychedelic Rock", "Punk", "Soft Rock", "Surf Rock"],
+            "Soundtrack / Library": ["Anime Soundtrack", "Broadway", "Contemporary Library", "Field Recording", "Musical", "Soundtrack / Cinematic", "Vintage Library"]
+        };
+
+        function updateSubGenres() {
+            const mainGenreSelect = document.getElementById('mainGenre');
+            const container = document.getElementById('subGenreContainer');
+            const selectedMain = mainGenreSelect.value;
+
+            container.innerHTML = '';
+
+            if (!selectedMain) {
+                container.innerHTML = '<span style="color: var(--muted-text); font-style: italic; font-size: 13px;">Select main genre first...</span>';
+                return;
+            }
+
+            if (genreData[selectedMain]) {
+                genreData[selectedMain].forEach(sub => {
+                    const label = document.createElement('label');
+                    label.style.display = 'flex';
+                    label.style.alignItems = 'center';
+                    label.style.gap = '8px';
+                    label.style.cursor = 'pointer';
+                    label.style.fontSize = '14px';
+
+                    const checkbox = document.createElement('input');
+                    checkbox.type = 'checkbox';
+                    checkbox.name = 'subGenres';
+                    checkbox.value = sub;
+                    checkbox.style.cursor = 'pointer';
+
+                    label.appendChild(checkbox);
+                    label.appendChild(document.createTextNode(sub));
+                    container.appendChild(label);
+                });
+            } else {
+                container.innerHTML = '<span style="color: var(--muted-text); font-style: italic; font-size: 13px;">No sub-genres available.</span>';
+            }
+        }
+
+        let selectedAlbumId = null;
+        let allAlbums = [];
+
+        async function loadAlbums() {
+            const res = await fetch('http://localhost:8081/api/albums');
+            allAlbums = await res.json();
+            renderTable(allAlbums);
+        }
+
+        function renderTable(albums) {
+            const tbody = document.getElementById('albumTableBody');
+            tbody.innerHTML = '';
+            
+            albums.forEach((a, index) => {
+                const isLent = a.borrower && a.borrower.trim() !== "";
+                const statusHtml = isLent ? `<span class="status-badge status-lent">Lent</span>` : `<span class="status-badge status-available">Available</span>`;
+
+                const tr = document.createElement('tr');
+                if(selectedAlbumId === a.id) tr.classList.add('selected');
+                
+                tr.innerHTML = `
+                    <td>${index + 1}</td>
+                    <td>${a.title}</td>
+                    <td>${a.artist}</td>
+                    <td>${statusHtml}</td>
+                `;
+                
+                tr.onclick = () => selectRow(tr, a);
+                tbody.appendChild(tr);
+            });
+        }
+
+        function selectRow(rowElement, album) {
+            document.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
+            rowElement.classList.add('selected');
+            selectedAlbumId = album.id;
+
+            document.getElementById('previewTitle').innerText = album.title;
+            document.getElementById('previewArtist').innerText = album.artist;
+            
+            const itemFormat = album.format ? album.format : "Vinyl";
+            const itemMainGenre = album.mainGenre ? album.mainGenre : "-";
+            const itemSubGenre = album.subGenre ? ` (${album.subGenre})` : "";
+            const priceSymbol = album.currency === 'IDR' ? 'Rp ' : '$';
+            const formattedPrice = album.currency === 'IDR' 
+                ? Number(album.price).toLocaleString('id-ID') 
+                : Number(album.price).toFixed(2);
+                
+            document.getElementById('previewMeta').innerText = `${itemFormat} • ${album.year} • ${itemMainGenre}${itemSubGenre} • ${priceSymbol}${formattedPrice}`;
+
+            const previewStatusContainer = document.getElementById('previewStatusContainer');
+            const isLent = album.borrower && album.borrower.trim() !== "";
+            if (isLent) {
+                previewStatusContainer.innerHTML = `<span class="status-badge status-lent">Lent to: ${album.borrower}</span>`;
+            } else {
+                previewStatusContainer.innerHTML = `<span class="status-badge status-available">Available</span>`;
+            }
+
+            // Memperbarui area deskripsi kustom di sidebar
+            const descriptionBlock = document.getElementById('previewDescriptionContainer');
+            if (album.description && album.description.trim() !== "") {
+                document.getElementById('previewDescription').innerText = album.description;
+                descriptionBlock.style.display = 'block';
+            } else {
+                descriptionBlock.style.display = 'none';
+            }
+
+            document.getElementById('title').value = album.title;
+            document.getElementById('artist').value = album.artist;
+            document.getElementById('format').value = album.format ? album.format : "Vinyl";
+            document.getElementById('year').value = album.year;
+            document.getElementById('price').value = album.price;
+            document.getElementById('description').value = album.description ? album.description : "";
+            document.getElementById('currencySelect').value = album.currency ? album.currency : "USD";
+            document.getElementById('coverPath').value = album.imagePath ? album.imagePath : "";
+
+            // --- MANAJEMEN PREVIEW UTAMA ---
+            // Sembunyikan semua player & teks default terlebih dahulu
+            document.getElementById('defaultArtText').style.display = 'none';
+            document.getElementById('vinylWrapper').style.display = 'none';
+            document.getElementById('cdWrapper').style.display = 'none';
+            document.getElementById('cassetteWrapper').style.display = 'none';
+
+            // Menyiapkan tag img render artwork
+            const imgHtml = album.imagePath 
+                ? `<img src="http://localhost:8081/api/image?path=${encodeURIComponent(album.imagePath)}" alt="Cover">` 
+                : `<div style="color: var(--muted-text); font-style: italic; font-size: 13px; display: flex; align-items:center; justify-content:center; width:100%; height:100%;">No Cover</div>`;
+
+            // Atur tampilan visual berdasarkan format album
+            const currentFormat = itemFormat.toLowerCase();
+            if (currentFormat === 'vinyl') {
+                const vinylArt = document.getElementById('vinylArt');
+                vinylArt.innerHTML = imgHtml;
+                document.getElementById('vinylWrapper').style.display = 'flex';
+            } else if (currentFormat === 'cd') {
+                const cdArt = document.getElementById('cdArt');
+                cdArt.innerHTML = imgHtml;
+                document.getElementById('cdWrapper').style.display = 'flex';
+            } else if (currentFormat === 'cassette') {
+                document.getElementById('cassetteTitle').innerText = album.title;
+                document.getElementById('cassetteArtist').innerText = album.artist;
+                document.getElementById('cassetteWrapper').style.display = 'flex';
+            } else {
+                document.getElementById('defaultArtText').style.display = 'block';
+            }
+
+            document.getElementById('addBtn').style.display = 'none';
+            document.getElementById('editBtn').style.display = 'inline-block';
+            document.getElementById('deleteBtn').style.display = 'inline-block';
+            document.getElementById('clearSelectionBtn').style.display = 'inline-block';
+
+            document.getElementById('mainGenre').value = album.mainGenre ? album.mainGenre : "";
+            
+            updateSubGenres(); 
+
+            if (album.subGenre) {
+                const savedSubGenres = album.subGenre.split(', ');
+                const checkboxes = document.querySelectorAll('input[name="subGenres"]');
+                
+                checkboxes.forEach(cb => {
+                    if (savedSubGenres.includes(cb.value)) {
+                        cb.checked = true;
+                    }
+                });
+            }
+        }
+
+        async function addAlbum(e) {
+            e.preventDefault();
+
+            const checkedBoxes = document.querySelectorAll('input[name="subGenres"]:checked');
+            const selectedSubGenres = Array.from(checkedBoxes).map(cb => cb.value).join(', ');
+
+            const data = {
+                title: document.getElementById('title').value,
+                artist: document.getElementById('artist').value,
+                format: document.getElementById('format').value,
+                year: parseInt(document.getElementById('year').value),
+                price: parseFloat(document.getElementById('price').value),
+                currency: document.getElementById('currencySelect').value,
+                imagePath: document.getElementById('coverPath').value,
+                mainGenre: document.getElementById('mainGenre').value,
+                subGenre: selectedSubGenres,
+                description: document.getElementById('description').value
+            };
+
+            await fetch('http://localhost:8081/api/albums', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+            document.getElementById('albumForm').reset();
+            document.getElementById('subGenreContainer').innerHTML = '<span style="color: #64748b; font-style: italic; font-size: 13px;">Select main genre first...</span>';
+            
+            loadAlbums();
+        }
+
+        async function editAlbum() {
+            if (!selectedAlbumId) return alert('Please select an item from the table first to edit!');
+            
+            const checkedBoxes = document.querySelectorAll('input[name="subGenres"]:checked');
+            const selectedSubGenres = Array.from(checkedBoxes).map(cb => cb.value).join(', ');
+
+            const data = {
+                id: selectedAlbumId,
+                title: document.getElementById('title').value,
+                artist: document.getElementById('artist').value,
+                format: document.getElementById('format').value,
+                year: parseInt(document.getElementById('year').value),
+                price: parseFloat(document.getElementById('price').value),
+                currency: document.getElementById('currencySelect').value,
+                imagePath: document.getElementById('coverPath').value,
+                mainGenre: document.getElementById('mainGenre').value,
+                subGenre: selectedSubGenres,
+                description: document.getElementById('description').value
+            };
+
+            if (!data.title || !data.artist || isNaN(data.year) || isNaN(data.price)) {
+                return alert('Please fill out Title, Artist, Year, and Price before clicking Edit.');
+            }
+
+            const res = await fetch('http://localhost:8081/api/albums', {
+                method: 'PUT',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify(data)
+            });
+
+            if (res.ok) {
+                alert('Album updated successfully!');
+                resetToAddMode();
+                loadAlbums();
+            } else {
+                alert('Error updating album metrics.');
+            }
+        }
+
+        async function deleteAlbum() {
+            if (!selectedAlbumId) return alert('Please select an item from the table first to delete!');
+
+            if (confirm('Are you sure you want to permanently delete this album from the database?')) {
+                const res = await fetch(`http://localhost:8081/api/albums/${selectedAlbumId}`, {
+                    method: 'DELETE'
+                });
+
+                if (res.ok) {
+                    alert('Album deleted successfully!');
+                    resetToAddMode();
+                    loadAlbums();
+                } else {
+                    alert('Error deleting album record.');
+                }
+            }
+        }
+
+        function resetToAddMode() {
+            selectedAlbumId = null;
+            document.querySelectorAll('tr').forEach(r => r.classList.remove('selected'));
+            document.getElementById('albumForm').reset();
+            
+            document.getElementById('previewTitle').innerText = "-";
+            document.getElementById('previewArtist').innerText = "";
+            document.getElementById('previewMeta').innerText = "";
+            document.getElementById('previewStatusContainer').innerHTML = "";
+            document.getElementById('previewDescriptionContainer').style.display = 'none';
+            
+            // Kembalikan tampilan seni ke kondisi default kosong
+            document.getElementById('vinylWrapper').style.display = 'none';
+            document.getElementById('cdWrapper').style.display = 'none';
+            document.getElementById('cassetteWrapper').style.display = 'none';
+            document.getElementById('defaultArtText').style.display = 'block';
+            
+            document.getElementById('addBtn').style.display = 'inline-block';
+            document.getElementById('editBtn').style.display = 'none';
+            document.getElementById('deleteBtn').style.display = 'none';
+            document.getElementById('clearSelectionBtn').style.display = 'none';
+            document.getElementById('mainGenre').value = "";
+            updateSubGenres(); 
+        }
+
+        async function lendAlbum() {
+            if (!selectedAlbumId) return alert('Select an item from the table first!');
+            const friend = prompt('Enter borrower name:');
+            if (!friend) return;
+
+            await fetch(`http://localhost:8081/api/albums/lend?id=${selectedAlbumId}&borrower=${encodeURIComponent(friend)}`, { method: 'POST' });
+            
+            const targetAlbum = allAlbums.find(a => a.id === selectedAlbumId);
+            if(targetAlbum) {
+                targetAlbum.borrower = friend;
+                document.getElementById('previewStatusContainer').innerHTML = `<span class="status-badge status-lent">Lent to: ${friend}</span>`;
+            }
+            loadAlbums();
+        }
+
+        async function returnAlbum() {
+            if (!selectedAlbumId) return alert('Select an item from the table first!');
+            await fetch(`http://localhost:8081/api/albums/return?id=${selectedAlbumId}`, { method: 'POST' });
+            
+            const targetAlbum = allAlbums.find(a => a.id === selectedAlbumId);
+            if(targetAlbum) {
+                targetAlbum.borrower = "";
+                document.getElementById('previewStatusContainer').innerHTML = `<span class="status-badge status-available">Available</span>`;
+            }
+            loadAlbums();
+        }
+
+        function searchAlbums() {
+            const query = document.getElementById('searchInput').value.toLowerCase();
+            const filtered = allAlbums.filter(a => 
+                a.title.toLowerCase().includes(query) || 
+                a.artist.toLowerCase().includes(query) || 
+                (a.format && a.format.toLowerCase().includes(query)) ||
+                (a.mainGenre && a.mainGenre.toLowerCase().includes(query)) || 
+                (a.subGenre && a.subGenre.toLowerCase().includes(query)) ||
+                (a.description && a.description.toLowerCase().includes(query))
+            );
+            renderTable(filtered);
+        }
+
+        function triggerFileBrowser() {
+            document.getElementById('hiddenFileBrowser').click();
+        }
+
+        function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (file) {
+                document.getElementById('coverPath').value = file.name;
+                alert(`File selected: ${file.name}\nNote: For local systems, ensure this image is sitting within your project directory or use its absolute system path string.`);
+            }
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            const zone = document.getElementById('dropZone');
+            const inputField = document.getElementById('coverPath');
+
+            ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
+                zone.addEventListener(eventName, (e) => e.preventDefault(), false);
+            });
+
+            ['dragenter', 'dragover'].forEach(eventName => {
+                zone.addEventListener(eventName, () => { zone.style.borderColor = '#6366f1'; }, false);
+            });
+
+            ['dragleave', 'drop'].forEach(eventName => {
+                zone.addEventListener(eventName, () => { zone.style.borderColor = '#475569'; }, false);
+            });
+
+            zone.addEventListener('drop', (e) => {
+                const dt = e.dataTransfer;
+                const urlData = dt.getData('text/plain');
+                if (urlData && (urlData.startsWith('http://') || urlData.startsWith('https://'))) {
+                    inputField.value = urlData;
+                    return;
+                }
+
+                const files = dt.files;
+                if (files && files.length > 0) {
+                    inputField.value = files[0].name;
+                }
+            }, false);
+            
+            document.addEventListener('click', (event) => {
+                const tableBody = document.getElementById('albumTableBody');
+                const controlsPanel = document.querySelector('.controls-panel');
+                const previewSidebar = document.querySelector('.preview-sidebar');
+
+                if (selectedAlbumId !== null) {
+                    if (!tableBody.contains(event.target) && 
+                        !controlsPanel.contains(event.target) && 
+                        !previewSidebar.contains(event.target)) {
+                        
+                        resetToAddMode();
+                    }
+                }
+            });
+
+            document.getElementById('editBtn').style.display = 'none';
+            document.getElementById('deleteBtn').style.display = 'none';
+        });
+        
+        window.onload = loadAlbums;
+    </script>
+</body>
+</html>
