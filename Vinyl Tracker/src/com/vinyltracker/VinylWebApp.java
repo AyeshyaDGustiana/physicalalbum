@@ -1,26 +1,164 @@
 package com.vinyltracker;
 
-
 import io.javalin.Javalin;
+import io.javalin.http.UploadedFile;
 import io.javalin.http.staticfiles.Location;
 import java.io.File;
+import java.io.InputStream;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
+import java.util.Map;
 
 public class VinylWebApp {
     private static DatabaseManager db = new DatabaseManager();
 
     public static void main(String[] args) {
-        // Start the web server on local port 8080
+        // Start the web server on local port 8081
         Javalin app = Javalin.create(config -> {
-            // Tells the server to host static HTML/CSS files out of a directory called "public" or root folder
             config.staticFiles.add(staticFiles -> {
                 staticFiles.hostedPath = "/";
-                staticFiles.directory = "./"; // Reads index.html from project folder root
+                staticFiles.directory = "./";
                 staticFiles.location = Location.EXTERNAL;
+            });
+
+            // PERBAIKAN UTAMA: Mengizinkan akses dari 127.0.0.1 maupun localhost
+            config.bundledPlugins.enableCors(cors -> {
+                cors.addRule(rule -> {
+                    rule.allowHost("http://127.0.0.1:5500", "http://localhost:5500");
+                });
             });
         }).start(8081);
 
         System.out.println("🚀 Web Application Server live at: http://localhost:8081");
+
+        // ===========================================================
+        // 🔥 API ROUTE: PROSES VALIDASI LOGIN (DARI DATABASE)
+        // ===========================================================
+        app.post("/api/login", ctx -> {
+            Map<String, String> credentials = ctx.bodyAsClass(Map.class);
+            String username = credentials.get("username");
+            String password = credentials.get("password");
+
+            if (db.validateUser(username, password)) {
+                ctx.status(200).json(Map.of("username", username, "message", "Login Successful"));
+            } else {
+                ctx.status(401).result("Unauthorized: Invalid credentials");
+            }
+        });
+
+        // ===========================================================
+        // 🔥 API ROUTE: AMBIL DATA PROFIL USER (GET)
+        // ===========================================================
+        app.get("/api/profile", ctx -> {
+            String username = ctx.queryParam("username");
+            if (username == null || username.trim().isEmpty()) {
+                ctx.status(400).result("Username is required.");
+                return;
+            }
+            ctx.json(db.getUserProfile(username));
+        });
+
+        // ===========================================================
+        // 🔥 API ROUTE: UPDATE DATA PROFIL USER (POST - SINKRON DENGAN FRONTEND)
+        // ===========================================================
+        app.post("/api/profile", ctx -> {
+            String username = null;
+            String nickname = null;
+            String profilePicture = null;
+            UploadedFile uploadedFile = null;
+
+            String contentType = ctx.header("Content-Type");
+            if (contentType != null && contentType.toLowerCase().startsWith("multipart/form-data")) {
+                username = ctx.formParam("username");
+                nickname = ctx.formParam("nickname");
+                profilePicture = ctx.formParam("profilePicture");
+                uploadedFile = ctx.uploadedFile("profilePictureFile");
+            } else {
+                String jsonBody = ctx.body();
+                com.fasterxml.jackson.databind.ObjectMapper mapper = new com.fasterxml.jackson.databind.ObjectMapper();
+                Map<String, String> profile;
+
+                try {
+                    profile = mapper.readValue(jsonBody, new com.fasterxml.jackson.core.type.TypeReference<Map<String, String>>() {});
+                    username = profile.get("username");
+                    nickname = profile.get("nickname");
+                    profilePicture = profile.get("profilePicture");
+                    if (profilePicture == null) {
+                        profilePicture = profile.get("profile_picture");
+                    }
+                } catch (Exception e) {
+                    ctx.status(400).result("Invalid JSON format.");
+                    return;
+                }
+            }
+
+            if (username == null || username.trim().isEmpty()) {
+                ctx.status(400).result("Username is required.");
+                return;
+            }
+
+            if (uploadedFile != null && uploadedFile.filename() != null && !uploadedFile.filename().trim().isEmpty()) {
+                File uploadDir = new File("images/profile_uploads");
+                if (!uploadDir.exists()) {
+                    uploadDir.mkdirs();
+                }
+
+                String safeBaseName = username.replaceAll("[^a-zA-Z0-9._-]", "_");
+                String extension = "";
+                String originalName = uploadedFile.filename();
+                int lastDot = originalName.lastIndexOf('.');
+                if (lastDot >= 0 && lastDot < originalName.length() - 1) {
+                    extension = originalName.substring(lastDot);
+                }
+
+                String storedFileName = safeBaseName + "_" + System.currentTimeMillis() + extension;
+                File targetFile = new File(uploadDir, storedFileName);
+
+                try (InputStream in = uploadedFile.content()) {
+                    Files.copy(in, Path.of(targetFile.getAbsolutePath()), StandardCopyOption.REPLACE_EXISTING);
+                } catch (Exception e) {
+                    ctx.status(500).result("Failed to save uploaded avatar: " + e.getMessage());
+                    return;
+                }
+
+                profilePicture = "profile_uploads/" + storedFileName;
+            }
+
+            if (profilePicture == null) {
+                profilePicture = "";
+            }
+
+            boolean updated = db.updateUserProfile(username, nickname, profilePicture);
+            if (updated) {
+                ctx.status(200).json(db.getUserProfile(username));
+            } else {
+                ctx.status(409).result("Unable to update profile.");
+            }
+        });
+
+        // ===========================================================
+        // 🔥 API ROUTE BARU: PROSES DAFTAR AKUN (SIGN UP)
+        // ===========================================================
+        app.post("/api/signup", ctx -> {
+            Map<String, String> credentials = ctx.bodyAsClass(Map.class);
+            String username = credentials.get("username");
+            String password = credentials.get("password");
+
+            if (username == null || username.trim().isEmpty() || password == null || password.trim().isEmpty()) {
+                ctx.status(400).result("Username and password cannot be empty.");
+                return;
+            }
+
+            // Daftarkan ke database melalui DatabaseManager
+            boolean isSuccess = db.registerUser(username, password);
+            if (isSuccess) {
+                ctx.status(201).result("User registered successfully.");
+            } else {
+                ctx.status(409).result("Username is already taken.");
+            }
+        });
 
         // API ROUTE: Send all albums as JSON to the frontend
         app.get("/api/albums", ctx -> {
@@ -58,42 +196,39 @@ public class VinylWebApp {
                 return;
             }
 
-            // If it's a web link URL, redirect the browser to load it directly
             if (path.startsWith("http://") || path.startsWith("https://")) {
                 ctx.redirect(path);
                 return;
             }
 
-            // Otherwise, treat it as a local system file path
             File file = new File("images/" + path);
             
             if (file.exists()) {
-                ctx.contentType("image/jpeg");
+                String lowerPath = path.toLowerCase();
+                if (lowerPath.endsWith(".png")) {
+                    ctx.contentType("image/png");
+                } else if (lowerPath.endsWith(".gif")) {
+                    ctx.contentType("image/gif");
+                } else if (lowerPath.endsWith(".webp")) {
+                    ctx.contentType("image/webp");
+                } else {
+                    ctx.contentType("image/jpeg");
+                }
                 ctx.result(new java.io.FileInputStream(file));
             } else {
                 ctx.status(404).result("Local image file not found at: " + file.getAbsolutePath());
             }
         });
         
-     // API ROUTE: Receive edited values from frontend and update MySQL record entries
-     // API ROUTE: Receive edited values from frontend and update MySQL record entries
         app.put("/api/albums", ctx -> {
             Album updatedData = ctx.bodyAsClass(Album.class);
             db.updateAlbum(updatedData);
             ctx.status(200).result("Record altered successfully.");
         });
         
-     // API ROUTE: Delete an album by its ID path parameter
-     // Add this route handler to VinylWebApp.java
-     // Paste this inside your route registration section in VinylWebApp.java
         app.delete("/api/albums/{id}", ctx -> {
-            // Extract the ID from the URL path parameter
             int id = Integer.parseInt(ctx.pathParam("id"));
-            
-            // Call the database delete method we fixed earlier
             db.deleteAlbum(id);
-            
-            // Send back a 200 OK so the frontend knows it was successful
             ctx.status(200).result("Album deleted cleanly");
         });
     }

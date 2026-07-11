@@ -15,8 +15,61 @@
 
         * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
         body { background-color: var(--bg-color); color: var(--text-color); padding: 30px; display: flex; flex-direction: column; gap: 20px; min-height: 100vh; }
-        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 15px; }
+        header { display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #334155; padding-bottom: 15px; gap: 18px; flex-wrap: wrap; }
+        .header-left { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
         h1 { font-size: 24px; font-weight: 600; color: var(--text-color); }
+
+        .profile-card {
+            display: inline-flex; align-items: center; gap: 12px;
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid #334155; border-radius: 14px;
+            padding: 10px 14px;
+            max-width: 100%;
+            width: fit-content;
+        }
+        .profile-avatar {
+            width: 48px; height: 48px; border-radius: 50%;
+            background: linear-gradient(135deg, #6366f1, #0ea5e9);
+            display: flex; align-items: center; justify-content: center;
+            overflow: hidden; border: 2px solid #94a3b8;
+            flex-shrink: 0;
+            cursor: pointer;
+            transition: transform 0.15s ease, box-shadow 0.15s ease;
+        }
+        .profile-avatar:hover {
+            transform: scale(1.04);
+            box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.25);
+        }
+        .profile-avatar img { width: 100%; height: 100%; object-fit: cover; }
+        .profile-meta {
+            display: flex; flex-direction: column; gap: 2px;
+            min-width: 0;
+        }
+        .profile-name {
+            font-size: 15px; font-weight: 700;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .profile-username {
+            font-size: 12px; color: var(--muted-text);
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .mini-button { background: #334155; color: white; border: none; border-radius: 8px; padding: 8px 12px; cursor: pointer; font-size: 12px; font-weight: 600; margin-left: auto; }
+        .mini-button:hover { background: #475569; }
+
+        .profile-editor {
+            display: none; width: min(420px, 100%); background: rgba(15, 23, 42, 0.98);
+            border: 1px solid #334155; border-radius: 12px; padding: 14px; gap: 10px;
+            flex-direction: column; margin-top: -4px;
+        }
+        .profile-editor.visible { display: flex; }
+        .editor-row { display: flex; gap: 10px; align-items: center; }
+        .editor-row label { font-size: 12px; font-weight: 600; color: #cbd5e1; min-width: 82px; }
+        .editor-row input { flex: 1; }
+        .editor-actions { display: flex; gap: 10px; justify-content: flex-end; }
         
         .main-container { display: grid; grid-template-columns: 1fr 320px; gap: 25px; flex-grow: 1; }
         .table-section { background: var(--surface-color); border-radius: 12px; overflow: hidden; border: 1px solid #334155; }
@@ -80,11 +133,40 @@
 <body>
 
     <header>
-        <h1>Your Collection</h1>
+        <div class="header-left">
+            <div class="profile-card">
+                <div class="profile-avatar" id="profileAvatar">👤</div>
+                <div class="profile-meta">
+                    <div class="profile-name" id="profileName">Loading...</div>
+                    <div class="profile-username" id="profileUsername">@user</div>
+                </div>
+            </div>
+            <h1>Your Collection</h1>
+        </div>
+
         <div class="search-box">
             <input type="text" id="searchInput" placeholder="Search collection..." oninput="searchAlbums()">
+            <button type="button" id="logoutBtn" class="logout-button">Logout</button>
         </div>
     </header>
+
+    <div class="profile-editor" id="profileEditor">
+        <div class="editor-row">
+            <label for="profileNicknameInput">Nickname</label>
+            <input type="text" id="profileNicknameInput" placeholder="Enter nickname">
+        </div>
+        <div class="editor-row">
+            <label for="profilePictureInput">Avatar URL</label>
+            <input type="text" id="profilePictureInput" placeholder="Paste image URL or file name">
+        </div>
+        <div class="editor-row">
+            <label for="profileFileInput">Upload File</label>
+            <input type="file" id="profileFileInput" accept="image/*">
+        </div>
+        <div class="editor-actions">
+            <button type="button" id="saveProfileBtn" class="primary">Save Profile</button>
+        </div>
+    </div>
 
     <div class="main-container">
         <div class="table-section">
@@ -276,6 +358,107 @@
 
         let selectedAlbumId = null;
         let allAlbums = [];
+        const DEFAULT_AVATAR = 'data:image/svg+xml;charset=UTF-8,' + encodeURIComponent(`
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120">
+                <defs>
+                    <linearGradient id="g" x1="0" x2="1" y1="0" y2="1">
+                        <stop offset="0%" stop-color="#6366f1" />
+                        <stop offset="100%" stop-color="#0ea5e9" />
+                    </linearGradient>
+                </defs>
+                <rect width="120" height="120" rx="60" fill="url(#g)"/>
+                <circle cx="60" cy="48" r="22" fill="#ffffff" opacity="0.9"/>
+                <path d="M24 98c8-18 24-28 36-28s28 10 36 28" fill="#ffffff" opacity="0.92"/>
+            </svg>
+        `);
+
+        function buildProfileImageUrl(path) {
+            if (!path || path.trim() === '') return DEFAULT_AVATAR;
+            if (path.startsWith('http://') || path.startsWith('https://') || path.startsWith('data:')) {
+                return path;
+            }
+            return `http://localhost:8081/api/image?path=${encodeURIComponent(path)}`;
+        }
+
+        function renderUserProfile(profile) {
+            const username = sessionStorage.getItem('username') || profile.username || 'user';
+            const nickname = profile.nickname || username;
+            const profilePicture = profile.profilePicture || '';
+
+            document.getElementById('profileName').innerText = nickname;
+            document.getElementById('profileUsername').innerText = `@${username}`;
+            document.getElementById('profileNicknameInput').value = nickname;
+            document.getElementById('profilePictureInput').value = profilePicture;
+
+            const avatarContainer = document.getElementById('profileAvatar');
+            avatarContainer.innerHTML = `<img src="${buildProfileImageUrl(profilePicture)}" alt="Profile picture">`;
+        }
+
+        async function loadUserProfile() {
+            const username = sessionStorage.getItem('username');
+
+            if (!username) {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            try {
+                const res = await fetch(`http://localhost:8081/api/profile?username=${encodeURIComponent(username)}`);
+                if (!res.ok) throw new Error('Gagal mengambil data profil');
+                const profile = await res.json();
+                renderUserProfile(profile);
+            } catch (err) {
+                console.error('Error loadUserProfile:', err);
+                alert('Gagal memuat profil pengguna.');
+            }
+        }
+
+        async function saveProfile() {
+            const username = sessionStorage.getItem('username');
+            if (!username) {
+                alert('Sesi habis, silakan login kembali.');
+                window.location.href = 'login.html';
+                return;
+            }
+
+            const nicknameInput = document.getElementById('profileNicknameInput');
+            const profilePictureInput = document.getElementById('profilePictureInput');
+            const profileFileInput = document.getElementById('profileFileInput');
+
+            if (!nicknameInput) {
+                alert('Kolom nickname tidak ditemukan.');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('username', username.trim());
+            formData.append('nickname', nicknameInput.value.trim());
+            formData.append('profilePicture', profilePictureInput ? profilePictureInput.value.trim() : '');
+
+            if (profileFileInput && profileFileInput.files && profileFileInput.files[0]) {
+                formData.append('profilePictureFile', profileFileInput.files[0]);
+            }
+
+            try {
+                const res = await fetch('http://localhost:8081/api/profile', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                if (!res.ok) {
+                    const errText = await res.text();
+                    throw new Error(errText || `Status ${res.status}`);
+                }
+
+                const updatedProfile = await res.json();
+                renderUserProfile(updatedProfile);
+                document.getElementById('profileEditor').classList.remove('visible');
+                alert('Profil berhasil diperbarui!');
+            } catch (err) {
+                console.error('Error saveProfile:', err);
+                alert('Gagal memperbarui profil: ' + err.message);
+            }
+        }
 
         async function loadAlbums() {
             const res = await fetch('http://localhost:8081/api/albums');
@@ -568,6 +751,21 @@
         window.addEventListener('DOMContentLoaded', () => {
             const zone = document.getElementById('dropZone');
             const inputField = document.getElementById('coverPath');
+            const profileEditor = document.getElementById('profileEditor');
+            const saveProfileBtn = document.getElementById('saveProfileBtn');
+            const logoutBtn = document.getElementById('logoutBtn');
+
+            const toggleProfileEditor = () => {
+                profileEditor.classList.toggle('visible');
+            };
+
+            document.getElementById('profileAvatar').addEventListener('click', toggleProfileEditor);
+            saveProfileBtn.addEventListener('click', saveProfile);
+            logoutBtn.addEventListener('click', () => {
+                sessionStorage.removeItem('username');
+                sessionStorage.removeItem('isLoggedIn');
+                window.location.href = 'login.html';
+            });
 
             ['dragenter', 'dragover', 'dragleave', 'drop'].forEach(eventName => {
                 zone.addEventListener(eventName, (e) => e.preventDefault(), false);
@@ -614,7 +812,17 @@
             document.getElementById('deleteBtn').style.display = 'none';
         });
         
-        window.onload = loadAlbums;
+        window.onload = async function () {
+            if (sessionStorage.getItem('isLoggedIn') !== 'true') {
+                window.location.href = 'login.html';
+                return;
+            }
+
+            await loadAlbums();
+            await loadUserProfile();
+        };
+
+        // Validasi proteksi halaman di index.html
     </script>
 </body>
 </html>

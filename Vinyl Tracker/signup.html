@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Vinyl Tracker - Sign Up</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', sans-serif; }
+        body { background: linear-gradient(135deg, #1e1e2f, #111119); color: #ffffff; display: flex; justify-content: center; align-items: center; height: 100vh; }
+        .signup-container { background: #1a1a26; padding: 40px; border-radius: 12px; box-shadow: 0 8px 24px rgba(0,0,0,0.3); width: 100%; max-width: 400px; border: 1px solid #2a2a3d; }
+        h2 { margin-bottom: 24px; text-align: center; color: #00adb5; }
+        .form-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #aaaaaa; font-size: 14px; }
+        input { width: 100%; padding: 12px; background: #222235; border: 1px solid #3a3a52; border-radius: 6px; color: #fff; font-size: 16px; }
+        input:focus { border-color: #00adb5; outline: none; }
+        button { width: 100%; padding: 12px; background: #00adb5; border: none; border-radius: 6px; color: #fff; font-size: 16px; font-weight: bold; cursor: pointer; transition: 0.3s; }
+        button:hover { background: #008c95; }
+        button:disabled { background: #3a3a52; cursor: not-allowed; }
+        .msg { margin-top: 15px; text-align: center; font-size: 14px; display: none; padding: 10px; border-radius: 6px; }
+        .error { color: #ff5555; background: rgba(255, 85, 85, 0.1); border: 1px solid rgba(255, 85, 85, 0.2); }
+        .success { color: #00ff88; background: rgba(0, 255, 136, 0.1); border: 1px solid rgba(0, 255, 136, 0.2); }
+        .footer-link { margin-top: 20px; text-align: center; font-size: 14px; color: #aaa; }
+        .footer-link a { color: #00adb5; text-decoration: none; }
+    </style>
+</head>
+<body>
+
+<div class="signup-container">
+    <h2>Create Account</h2>
+    <form id="signupForm">
+        <div class="form-group">
+            <label for="username">Username</label>
+            <input type="text" id="username" required placeholder="Choose a username">
+        </div>
+        <div class="form-group">
+            <label for="password">Password</label>
+            <input type="password" id="password" required placeholder="Create a password">
+        </div>
+        <button type="submit" id="submitBtn">Sign Up</button>
+        <div class="msg" id="msgBox"></div>
+        <div class="footer-link">
+            Already have an account? <a href="login.html">Login here</a>
+        </div>
+    </form>
+</div>
+
+<script>
+    document.getElementById('signupForm').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const username = document.getElementById('username').value;
+        const password = document.getElementById('password').value;
+        const msgBox = document.getElementById('msgBox');
+        const submitBtn = document.getElementById('submitBtn');
+
+        // Reset status message & matikan tombol untuk mencegah double submit
+        msgBox.style.display = 'none';
+        submitBtn.disabled = true;
+        submitBtn.innerText = "Processing...";
+
+        try {
+            const response = await fetch('http://localhost:8081/api/signup', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ username, password })
+            });
+
+            if (response.ok) {
+                msgBox.className = "msg success";
+                msgBox.innerText = "Registration successful! Redirecting to login...";
+                msgBox.style.display = 'block';
+                
+                // Hapus data form jika sukses
+                document.getElementById('signupForm').reset();
+                
+                setTimeout(() => { 
+                    window.location.href = 'login.html'; 
+                }, 2000);
+            } else {
+                // Ambil pesan error teks dari Javalin backend (cth: "Username is already taken.")
+                const text = await response.text();
+                msgBox.className = "msg error";
+                msgBox.innerText = text || "Registration failed. Username might be taken.";
+                msgBox.style.display = 'block';
+                
+                // Aktifkan kembali tombol jika gagal agar user bisa mencoba lagi
+                submitBtn.disabled = false;
+                submitBtn.innerText = "Sign Up";
+            }
+        } catch (error) {
+            console.error("Error connection:", error);
+            msgBox.className = "msg error";
+            msgBox.innerText = "Cannot connect to server. Please ensure backend is running.";
+            msgBox.style.display = 'block';
+            
+            submitBtn.disabled = false;
+            submitBtn.innerText = "Sign Up";
+        }
+    });
+</script>
+</body>
+</html>
